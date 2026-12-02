@@ -149,7 +149,9 @@ ownerNumber,
 CREDENTIALS_USER,
 API_URL,
 API_KEY_TOKITO
-} = runtimeSub.isSubBot ? runtimeSub.config() : require('./DADOS_TOKITO/INFO_DADOS/config-all.json')
+// [DEPLOY-1] runtimeSub.config() já aplica o overlay de ambiente; usar a mesma
+// fonte garante que o masking de logs conheça o token efetivo (inclusive o da API).
+} = runtimeSub.config()
 ////////////////////////////////////////////////////////////////////////////////////
 if (!fs.existsSync(path.dirname(arquivo))) fs.mkdirSync(path.dirname(arquivo), { recursive: true })
 

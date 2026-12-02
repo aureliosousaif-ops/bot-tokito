@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const axios = require('axios');
 const dados = require('./dados');
+// [DEPLOY-1] O controle remoto também deve usar o token efetivo do ambiente.
+const { aplicarAmbiente } = require('./config-ambiente.js');
 
 const CONFIG = path.resolve(__dirname, '..', 'INFO_DADOS', 'config-all.json');
 const INTERVAL_MS = 45_000;
@@ -15,9 +17,10 @@ function supervised() {
   return process.env.pm_id !== undefined || process.env.TOKITO_RESTART_ON_EXIT === '1';
 }
 
+// [DEPLOY-1] Nunca grava o arquivo; apenas devolve a visão efetiva (env + disco).
 function currentConfig() {
-  try { return JSON.parse(fs.readFileSync(CONFIG, 'utf8')); }
-  catch (_) { return {}; }
+  try { return aplicarAmbiente(JSON.parse(fs.readFileSync(CONFIG, 'utf8'))); }
+  catch (_) { return aplicarAmbiente({}); }
 }
 
 function validateCommand(command) {

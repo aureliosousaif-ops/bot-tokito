@@ -7,7 +7,8 @@
     "start": "node tokito.js",
     "update": "node tokito.js up",
     "install:bot": "bash DADOS_TOKITO/database/lib/install.sh",
-    "test": "node --check tokito.js && node --check DADOS_TOKITO/connect.js && node --check DADOS_TOKITO/plugins/downloads/playcall.js && node --check DADOS_TOKITO/plugins/dono/callstatus.js && node --check DADOS_TOKITO/mensagens/menus.js && node -e \"const d=require('./DADOS_TOKITO/database/lib/comandos');const f=require.resolve('./DADOS_TOKITO/plugins/downloads/playcall.js');d.abrir(f);require(f);const cmd=d.fechar(f);if(!cmd||!cmd.comandos.includes('playcall')||cmd.categoria!=='downloads')process.exit(1)\" && node --check DADOS_TOKITO/plugins/index.js && node --check DADOS_TOKITO/ia/index.js && node --check DADOS_TOKITO/sistemas/filtros/antilink.js && node --check DADOS_TOKITO/plugins/admin/antilinkconfig.js"
+    "test:deploy": "node tests/deploy-back4app.test.js",
+    "test": "node --check tokito.js && node --check DADOS_TOKITO/connect.js && node --check DADOS_TOKITO/sistemas/config-ambiente.js && node --check DADOS_TOKITO/sistemas/health-server.js && node --check DADOS_TOKITO/database/lib/supervisor.js && node --check DADOS_TOKITO/plugins/downloads/playcall.js && node --check DADOS_TOKITO/plugins/dono/callstatus.js && node --check DADOS_TOKITO/mensagens/menus.js && node -e \"const d=require('./DADOS_TOKITO/database/lib/comandos');const f=require.resolve('./DADOS_TOKITO/plugins/downloads/playcall.js');d.abrir(f);require(f);const cmd=d.fechar(f);if(!cmd||!cmd.comandos.includes('playcall')||cmd.categoria!=='downloads')process.exit(1)\" && node --check DADOS_TOKITO/plugins/index.js && node --check DADOS_TOKITO/ia/index.js && node --check DADOS_TOKITO/sistemas/filtros/antilink.js && node --check DADOS_TOKITO/plugins/admin/antilinkconfig.js && npm run test:deploy"
   },
   "keywords": [],
   "author": "dylanModz",
@@ -41,6 +42,6 @@
     "url": "https://github.com/dylan-Modz/Tokitobot-V10.git"
   },
   "engines": {
-    "node": "^20.19.0 || >=22.12.0"
+    "node": "22.12.0"
   }
 }

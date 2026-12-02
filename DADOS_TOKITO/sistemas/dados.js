@@ -35,6 +35,10 @@ const crypto = require('crypto')
 const axios = require('axios')
 const { spawnSync } = require('child_process')
 
+// [DEPLOY-1] O sistema de licença precisa enxergar o mesmo token efetivo do
+// connect.js. O arquivo em disco continua intocável (sem segredo versionado).
+const { aplicarAmbiente } = require('./config-ambiente.js')
+
 const ROOT = path.resolve(__dirname, '..', '..')
 const INFO = path.join(ROOT, 'DADOS_TOKITO', 'INFO_DADOS')
 const STATE_DIR = path.join(ROOT, 'DADOS_TOKITO', 'database', 'sistemas')
@@ -127,7 +131,8 @@ const gitBlobSha = buffer => crypto.createHash('sha1')
 .update(`blob ${buffer.length}\0`)
 .update(buffer)
 .digest('hex')
-const config = () => readJson(CONFIG_FILE, {})
+// [DEPLOY-1] Somente leitura: a licença usa API_URL/API_KEY_TOKITO daqui.
+const config = () => aplicarAmbiente(readJson(CONFIG_FILE, {}))
 function versaoPublica(info = {}) {
   const real = String(info.version || '10.0.0').trim()
   const publica = String(info.publicVersion || '').trim()
@@ -214,7 +219,8 @@ const token = apiToken()
 
 if (!token || !token.startsWith('tokito_')) {
 const error = new Error(
-'Configure seu token tokito_ em DADOS_TOKITO/INFO_DADOS/config-all.json antes de iniciar.'
+// [DEPLOY-1] Orientação válida tanto no Windows quanto no container.
+'Configure a variável de ambiente API_KEY_TOKITO (ou o campo API_KEY_TOKITO em DADOS_TOKITO/INFO_DADOS/config-all.json no uso local) antes de iniciar.'
 )
 error.code = 'TOKEN_REQUIRED'
 error.definitive = true

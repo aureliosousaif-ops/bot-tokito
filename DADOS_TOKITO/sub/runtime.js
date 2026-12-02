@@ -1,6 +1,10 @@
 const fs = require('fs')
 const path = require('path')
 
+// [DEPLOY-1] Configuração efetiva = arquivo local + variáveis de ambiente.
+// Nada é gravado em disco; o token do container permanece apenas em memória.
+const { aplicarAmbiente } = require('../sistemas/config-ambiente.js')
+
 const DADOS = path.resolve(__dirname, '..')
 const ROOT = path.resolve(DADOS, '..')
 const DB = path.join(DADOS, 'database')
@@ -67,7 +71,9 @@ const subConfig = () => {
 }
 
 const config = () => {
-  const main = globalConfig()
+  // [DEPLOY-1] Aplica o overlay antes de qualquer consumo (bot principal,
+  // Sub Bots, masking de logs e licença veem a mesma configuração efetiva).
+  const main = aplicarAmbiente(globalConfig())
   if (!isSubBot || !id) return main
 
   const local = subConfig()

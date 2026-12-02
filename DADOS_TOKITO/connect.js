@@ -47,6 +47,10 @@ const sorteios = require('./sistemas/sorteios.js')
 const promocoes = require('./sistemas/promocoes.js')
 const placar = require('./database/lib/placar.js')
 const runtime = require('./sub/runtime.js')
+// [DEPLOY-1] Token/opções por ambiente, com precedência sobre o arquivo local.
+// [DEPLOY-2] Saúde do processo compartilhada com o supervisor (via IPC).
+const { modoProducao, tokenValido, erroTokenAusente } = require('./sistemas/config-ambiente.js')
+const saude = require('./sistemas/health-server.js')
 const { lerTipo, salvarTipo, nomeTipo, navegador } = require('./sistemas/tipo-whatsapp.js')
 const subs = runtime.isSubBot ? null : require('./sub/index.js')
 
@@ -55,8 +59,23 @@ const qrcode = runtime.sessionDir
 const grupos = runtime.groupsDir
 const logger = pino({ level: 'silent' })
 
-const rl = runtime.isSubBot ? null : readline.createInterface({ input: process.stdin, output: process.stdout })
-const question = text => (runtime.isSubBot ? Promise.resolve('') : new Promise(resolve => rl.question(text, resolve)))
+// [DEPLOY-1] Em produção (container sem TTY) nunca se cria interface interativa:
+// isto evita que o processo "espere" uma resposta que não existe e encerre com 0.
+const producao = modoProducao()
+const rl = runtime.isSubBot || producao
+  ? null
+  : readline.createInterface({ input: process.stdin, output: process.stdout })
+const question = text => (rl ? new Promise(resolve => rl.question(text, resolve)) : Promise.resolve(''))
+
+// [DEPLOY-2] Quando o connect é executado diretamente (sem o supervisor) ele
+// também abre o health server. Sob o supervisor o servidor é do processo pai.
+const notificarSaude = (pronto, motivo) => {
+  saude.definir(pronto, motivo)
+  if (typeof process.send === 'function') {
+    try { process.send({ tipo: 'tokito:saude', pronto, motivo }) } catch {}
+  }
+}
+if (producao && !process.send) saude.start()
 
 const retry = new NodeCache()
 const fotos = new NodeCache({ stdTTL: 1800, checkperiod: 60 })
@@ -66,7 +85,8 @@ const {
   vincularCache: vincular
 } = require('./sistemas/midia-citada')
 
-let { NomeDoBot, ownerName, prefix, channel, channeldl, ownerNumber, CREDENTIALS_USER, API_URL, API_KEY_TOKITO, TOKEN_SALA, TOKEN_LIKE_FF } = require('./INFO_DADOS/config-all.json')
+// [DEPLOY-1] runtime.config() devolve o overlay de ambiente já aplicado.
+let { NomeDoBot, ownerName, prefix, channel, channeldl, ownerNumber, CREDENTIALS_USER, API_URL, API_KEY_TOKITO, TOKEN_SALA, TOKEN_LIKE_FF } = runtime.config()
 let iniciando = false, reconectando = false, metodo = null, ultimoQr = null, processar = null
 let bot = null
 let primeiraSub = false
@@ -435,7 +455,7 @@ const mostrarValor = (chave, valor) => {
   return colors.white(texto)
 }
 
-const tokenValido = token => /^tokito_/i.test(String(token || '').trim())
+// [DEPLOY-1] tokenValido agora vem de config-ambiente.js (fonte única).
 
 const topoPainel = titulo => {
   console.log(colors.cyan(titulo))
@@ -534,6 +554,13 @@ const detalhesAcesso = acesso => {
 }
 
 async function solicitarToken() {
+  // [DEPLOY-1] Produção não tem stdin: erro claro + código de erro (24),
+  // sem tentar readline e sem ficar preso esperando uma resposta inexistente.
+  if (producao) {
+    erro(erroTokenAusente())
+    notificarSaude(false, 'token_ausente')
+    process.exit(24)
+  }
   console.log('')
   aviso('Não foi possível iniciar o bot porque nenhum Token Tokito válido foi encontrado.')
   console.log(colors.yellow.bold('⚠️  Seu token é pessoal. Não envie, compartilhe ou publique ele.'))
@@ -1305,34 +1332,56 @@ async function conectar() {
   }
 }
 
-process.on('uncaughtException', error => erroSistema('uncaughtException detectado', error))
-process.on('unhandledRejection', error => erroSistema('unhandledRejection detectado', error))
+// [DEPLOY-2] Falhas fatais também derrubam o estado de saúde para 503.
+process.on('uncaughtException', error => {
+  erroSistema('uncaughtException detectado', error)
+  notificarSaude(false, 'uncaught_exception')
+})
+process.on('unhandledRejection', error => {
+  erroSistema('unhandledRejection detectado', error)
+  notificarSaude(false, 'unhandled_rejection')
+})
 
 async function iniciar() {
+  // [DEPLOY-2] Só vira 200 depois que token e licença forem validados.
+  notificarSaude(false, 'inicializando')
   recarregar()
   if (runtime.isSubBot) {
     metodo = registrado() ? null : 'codigo'
     conectar()
+    notificarSaude(true)
     return
   }
   const acesso = await prepararAcesso()
   if (!acesso?.allowed) {
     erro(`Não foi possível liberar o acesso: ${acesso?.message || acesso?.code || 'validação indisponível'}`)
+    notificarSaude(false, 'acesso_negado')
     process.exit(24)
     return
   }
-  if (!registrado() || process.argv.includes('painel')) await menu()
+  if (!registrado() || process.argv.includes('painel')) {
+    // [DEPLOY-1] Em produção o menu/pareamento interativo é pulado. O tipo de
+    // WhatsApp vem do arquivo salvo (padrão business) e o QR é emitido pelo socket.
+    if (producao && !process.argv.includes('painel')) {
+      info('Modo produção: menu interativo desativado; usando o tipo de WhatsApp salvo.')
+    } else {
+      await menu()
+    }
+  }
   controle.start()
   placar.ciclo(resultado => {
     if (!resultado?.definitive) return
     erro(`A licença foi recusada pelo servidor: ${resultado.message || resultado.code || 'acesso bloqueado'}`)
+    notificarSaude(false, 'licenca_recusada')
     setTimeout(() => process.exit(24), 1200)
   })
   conectar()
+  notificarSaude(true)
 }
 
 iniciar().catch(error => {
   erroSistema('Falha ao validar o acesso do Tokito V10', error)
+  notificarSaude(false, 'falha_inicializacao')
   process.exit(24)
 })
 

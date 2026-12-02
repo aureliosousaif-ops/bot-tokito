@@ -15,6 +15,9 @@ const CONNECT = path.join(ROOT, 'DADOS_TOKITO', 'connect.js')
 const DEPS = path.join(ROOT, 'DADOS_TOKITO', 'database', 'lib', 'deps.js')
 const UPDATE = path.join(ROOT, 'DADOS_TOKITO', 'database', 'lib', 'update-cli.js')
 const MIGRATE = path.join(ROOT, 'DADOS_TOKITO', 'database', 'lib', 'update-migrate.js')
+// [DEPLOY-2] Servidor de saúde fica no supervisor: continua no ar enquanto o
+// filho reinicia, e só é encerrado quando o supervisor realmente vai sair.
+const saude = require(path.join(ROOT, 'DADOS_TOKITO', 'sistemas', 'health-server.js'))
 
 const MAX_CRASHES = 3
 const CRASH_WINDOW_MS = 60 * 1000
@@ -154,10 +157,18 @@ const iniciarConexao = args => {
       [CONNECT, ...args],
       {
         cwd: ROOT,
-        stdio: 'inherit',
+        // [DEPLOY-2] Canal IPC extra para o filho informar pronto/falha sem
+        // tocar no stdout (que continua herdado, exatamente como antes).
+        stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
         env: process.env
       }
     )
+
+    child.on('message', mensagem => {
+      if (mensagem?.tipo !== 'tokito:saude') return
+      if (mensagem.pronto) saude.marcarPronto()
+      else saude.marcarFalha(mensagem.motivo)
+    })
 
     child.once('error', error => {
       child = null
@@ -166,6 +177,8 @@ const iniciarConexao = args => {
 
     child.once('exit', (code, signal) => {
       child = null
+      // [DEPLOY-2] Enquanto não há filho saudável, a rota responde 503.
+      saude.marcarFalha('processo_do_bot_encerrado')
       resolve({ code, signal })
     })
   })
@@ -235,6 +248,14 @@ async function main(args = []) {
   const querUpdate = entrada.some(v => ['up', 'update'].includes(v.toLowerCase()))
   const argsConnect = entrada.filter(v => !['up', 'update'].includes(v.toLowerCase()))
 
+  // [DEPLOY-2] A porta abre imediatamente, antes da checagem de dependências,
+  // para o health check do Back4App não dar timeout durante o boot.
+  try {
+    saude.start()
+  } catch (error) {
+    console.error(`\x1b[41;97;1m ERRO - TOKITO \x1b[0m - Health server: ${error?.message || error}`)
+  }
+
   garantirDependencias()
   migrarEstruturaAntiga()
 
@@ -243,6 +264,7 @@ async function main(args = []) {
   }
 
   const code = await supervisionar(argsConnect)
+  saude.stop()
   process.exitCode = code
 }
 
