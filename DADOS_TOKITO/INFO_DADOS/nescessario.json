@@ -10,5 +10,5 @@
   "botoes": true,
   "vipcmd": [],
   "blockcmd": {},
-  "aluguel": true
+  "aluguel": false
 }

@@ -31,3 +31,6 @@ DADOS_TOKITO/**/tctoken-*
 
 # Backups locais de correção
 DADOS_TOKITO/BACKUPS/
+
+# Backups incrementais gerados automaticamente pelo sistema de update
+DADOS_TOKITO/database/sistemas/backup-update/
